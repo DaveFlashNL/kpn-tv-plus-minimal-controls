@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         KPN TV+ minimal controls
 // @namespace    https://github.com/daveflashnl
-// @version      2.4.1
+// @version      2.5.0
 // @description  Verwijdert de waas/overlay en Nu & Straks-carrousel in de KPN TV+ webplayer, plaatst zenderlogo, titel, volume en alle controls strak uitgelijnd rond een ingezette voortgangsbalk en zet de terugknop netjes linksboven.
 // @author       ddMedia | DaveFlash
 // @copyright    David Daniël Wouters © 2027. All rights reserved.
@@ -22,35 +22,16 @@
      * Instellingen (pas gerust aan naar wens):
      *
      * - centerControlsMode:
-     *     'safe-area' (standaard): zet -30s, play/pause en +30s in de safe area rechtsonder,
-     *                              direct links van de overige rechter controls.
+     *     'safe-area' (standaard): zet -30s, play/pause en +30s rechtsonder naast de overige controls.
      *     'hover':                 laat ze in het midden zonder waas, alleen zichtbaar bij hover/pauze.
      *     'hidden':                verbergt -30s, play/pause en +30s volledig.
-     *
-     * - backButtonOffsetX / backButtonOffsetY:
-     *     Verschuiving van de terugknop linksboven t.o.v. de standaard KPN-positie (in px).
-     *     Standaard: -25px naar links, -45px omhoog.
-     *
-     * - bottomOffset / sidePaddingExtra:
-     *     Extra verticale ruimte vanaf de onderkant voor het hele blok (standaard 13px)
-     *     en extra zijmarge links en rechts van de controls en voortgangsbalk (standaard 25px).
-     *
-     * - alwaysShowControls:
-     *     false (standaard): volgt KPN/Shaka's normale auto-hide gedrag.
-     *     true:              houdt alle controls en de voortgangsbalk altijd zichtbaar.
-     *
-     * - showSubtitle:
-     *     true (standaard): toont de programmasubtitel onder de titel (bv. "Nu 20:07 · 1u 30m").
-     *     false:            toont alleen zenderlogo en programmatitel.
-     *
-     * - doubleClickFullscreen:
-     *     true (standaard): dubbelklikken op de video schakelt fullscreen aan/uit.
-     *     false:            schakelt dubbelklik-fullscreen uit.
-     *
-     * - debugSafeAreas:
-     *     false (standaard): geen hulplijnen.
-     *     true:              tekent subtiele stippellijnen rond beide safe areas (links 28.3% x 6.77%,
-     *                        rechts 23.1% x 7.22%) ter controle.
+     * - backButtonOffsetX / Y:     verschuiving van de terugknop linksboven t.o.v. standaard (in px).
+     * - bottomOffset:              extra verticale afstand vanaf de onderrand (standaard 13px).
+     * - sidePaddingExtra:          extra zijmarge links en rechts (standaard 25px).
+     * - alwaysShowControls:        houdt alle controls altijd zichtbaar i.p.v. auto-hide.
+     * - showSubtitle:              toont de programmasubtitel onder de titel (bv. "Nu 20:07 · 1u 30m").
+     * - doubleClickFullscreen:     dubbelklikken op de video schakelt fullscreen aan/uit.
+     * - debugSafeAreas:            tekent hulplijnen rond de oorspronkelijke safe areas.
      */
     const CONFIG = Object.freeze({
         centerControlsMode: 'safe-area',
@@ -86,19 +67,16 @@
 
     const CSS = `
         :root {
-            /* Safe areas uit ontwerp (2560x1440 / 5120x2880 retina) */
             --kpn-mc-left-max-w: 28.3vw;
             --kpn-mc-left-safe-h: 6.77vh;
             --kpn-mc-right-max-w: 23.1vw;
             --kpn-mc-right-safe-h: 7.22vh;
 
-            /* Configureerbare offsets */
             --kpn-mc-back-x: ${BACK_X}px;
             --kpn-mc-back-y: ${BACK_Y}px;
             --kpn-mc-bottom-lift: ${BOTTOM_OFFSET}px;
             --kpn-mc-side-extra: ${SIDE_EXTRA}px;
 
-            /* Voortgangsbalk & zijmarges */
             --kpn-mc-pad-x: calc(clamp(12px, 0.9vw, 22px) + var(--kpn-mc-side-extra));
             --kpn-mc-right-icon-nudge: clamp(4px, 0.27vw, 7px);
             --kpn-mc-seek-bottom: calc(clamp(7px, 0.78vh, 12px) + var(--kpn-mc-bottom-lift) - 6px);
@@ -106,55 +84,47 @@
             --kpn-mc-seek-h-hover: clamp(7px, 0.6vh, 9px);
             --kpn-mc-seek-right-reserve: 42px;
 
-            /* Controls-rij (compacter, -3px kleinere knoppen, uniforme onderlinge afstand) */
             --kpn-mc-row-bottom: calc(var(--kpn-mc-seek-bottom) + var(--kpn-mc-seek-h) + 8px);
             --kpn-mc-row-h: clamp(36px, 3.45vh, 50px);
             --kpn-mc-gap: clamp(2px, 0.18vw, 4px);
-            --kpn-mc-center-gap: clamp(2px, 0.18vw, 4px);
             --kpn-mc-btn: clamp(24px, 1.35vw, 31px);
             --kpn-mc-back-btn: clamp(35px, 1.52vw, 39px);
             --kpn-mc-icon: clamp(15px, 0.92vw, 22px);
             --kpn-mc-vol-w: clamp(68px, 4.2vw, 104px);
 
-            /* Dynamische metingen (overschreven door JS, met veilige CSS-fallbacks) */
             --kpn-mc-meta-max-w: 55vw;
             --kpn-mc-left-controls-offset: clamp(210px, 16vw, 420px);
             --kpn-mc-center-right: clamp(200px, 11.5vw, 265px);
-            --kpn-mc-play-right: calc(var(--kpn-mc-center-right) + var(--kpn-mc-btn) + var(--kpn-mc-center-gap));
+            --kpn-mc-play-right: calc(var(--kpn-mc-center-right) + var(--kpn-mc-btn) + var(--kpn-mc-gap));
 
             --kpn-mc-text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95), 0 0 8px rgba(0, 0, 0, 0.55);
         }
 
-        /* =========================================================================
-         * 1. Verwijder waas, scrim en gradiënt-overlays over de video
-         * ========================================================================= */
-        ${SCOPE} .shaka-scrim-container {
-            display: none !important;
-            opacity: 0 !important;
-            visibility: hidden !important;
-            background: transparent !important;
-            background-image: none !important;
-            pointer-events: none !important;
-        }
-
+        /* 1. Verwijder waas, scrim en gradiënt-overlays over de video */
         ${SCOPE},
         ${SCOPE}::before,
         ${SCOPE}::after,
-        ${SCOPE} .shaka-bottom-controls,
-        ${SCOPE} .shaka-bottom-controls::before,
-        ${SCOPE} .shaka-bottom-controls::after,
-        ${SCOPE} .shaka-controls-button-panel,
-        ${SCOPE} .shaka-controls-button-panel::before,
-        ${SCOPE} .shaka--overlay-controls,
-        ${SCOPE} .shaka--overlay-controls::before,
-        ${SCOPE} .shaka--overlay-controls::after,
-        ${SCOPE} .shaka--overlayitems-element,
-        ${SCOPE} .shaka--overlayitems-element::before,
-        ${SCOPE} .shaka--overlayitems-element::after,
-        ${SCOPE} .shaka--metadata-element,
-        ${SCOPE} .shaka--metadata-element::before,
-        ${SCOPE} .player-metadata,
-        ${SCOPE} .shakaplayer--center-controls-element {
+        ${SCOPE} :is(
+            .shaka-bottom-controls,
+            .shaka-controls-button-panel,
+            .shaka--overlay-controls,
+            .shaka--overlayitems-element,
+            .shaka--metadata-element,
+            .player-metadata,
+            .shakaplayer--center-controls-element
+        ),
+        ${SCOPE} :is(
+            .shaka-bottom-controls,
+            .shaka-controls-button-panel,
+            .shaka--overlay-controls,
+            .shaka--overlayitems-element,
+            .shaka--metadata-element
+        )::before,
+        ${SCOPE} :is(
+            .shaka-bottom-controls,
+            .shaka--overlay-controls,
+            .shaka--overlayitems-element
+        )::after {
             background: transparent !important;
             background-image: none !important;
             box-shadow: none !important;
@@ -162,30 +132,23 @@
             -webkit-backdrop-filter: none !important;
         }
 
-        /* =========================================================================
-         * 2. Verberg "Nu & Straks"-knop, carrousel en oude spacers volledig
-         * ========================================================================= */
-        ${SCOPE} .shaka--carousel,
-        ${SCOPE} .shaka--carousel-container,
-        ${SCOPE} .player-carousel,
-        ${SCOPE} .carousel-button,
-        ${SCOPE} .shaka-controls-button-panel .shaka-spacer,
-        ${SCOPE} .shaka-pip-button .shaka-overflow-button-label {
+        /* 2. Verberg scrim, "Nu & Straks"-knop, carrousel en oude spacers */
+        ${SCOPE} :is(
+            .shaka-scrim-container,
+            .shaka--carousel,
+            .shaka--carousel-container,
+            .player-carousel,
+            .carousel-button,
+            .shaka-controls-button-panel .shaka-spacer,
+            .shaka-pip-button .shaka-overflow-button-label
+        ) {
             display: none !important;
             visibility: hidden !important;
             opacity: 0 !important;
-            width: 0 !important;
-            height: 0 !important;
-            max-height: 0 !important;
-            margin: 0 !important;
-            padding: 0 !important;
-            overflow: hidden !important;
             pointer-events: none !important;
         }
 
-        /* =========================================================================
-         * 3. Basiscontainers — video blijft 100% vrij en klikbaar
-         * ========================================================================= */
+        /* 3. Basiscontainers — video blijft vrij; z-index: auto voorkomt stacking-context traps */
         ${SCOPE} {
             position: absolute !important;
             inset: 0 !important;
@@ -212,8 +175,7 @@
             z-index: auto !important;
         }
 
-        /* Laat padding van .shaka--overlayitems-element intact zodat .player-back-button
-           zijn oorspronkelijke KPN-ankerpunt behoudt; z-index: auto voorkomt stacking-context traps */
+        /* Behoud padding van .shaka--overlayitems-element zodat .player-back-button op zijn anker blijft */
         ${SCOPE} .shaka--overlay-controls,
         ${SCOPE} .shaka--overlayitems-element {
             position: absolute !important;
@@ -231,21 +193,25 @@
             padding: 0 !important;
         }
 
-        /* Altijd-zichtbaar optie (CONFIG.alwaysShowControls = true) */
         html.${ROOT_CLASS}.kpn-mc-always-show .shaka-controls-container,
-        html.${ROOT_CLASS}.kpn-mc-always-show .shaka-controls-container .shaka-bottom-controls,
-        html.${ROOT_CLASS}.kpn-mc-always-show .shaka-controls-container .shaka-controls-button-panel,
-        html.${ROOT_CLASS}.kpn-mc-always-show .shaka-controls-container .shaka--metadata-element,
-        html.${ROOT_CLASS}.kpn-mc-always-show .shaka-controls-container .shaka-current-time,
-        html.${ROOT_CLASS}.kpn-mc-always-show .shaka-controls-container .shaka-seek-bar-container,
-        html.${ROOT_CLASS}.kpn-mc-always-show .shaka-controls-container .shaka-seek-bar,
-        html.${ROOT_CLASS}.kpn-mc-always-show .shaka-controls-container .shaka--overlay-controls,
-        html.${ROOT_CLASS}.kpn-mc-always-show .shaka-controls-container .shaka--overlayitems-element,
-        html.${ROOT_CLASS}.kpn-mc-always-show .shaka-controls-container .player-back-button,
-        html.${ROOT_CLASS}.kpn-mc-always-show.kpn-mc-center-safe-area .shaka-controls-container .shakaplayer--center-controls-element,
-        html.${ROOT_CLASS}.kpn-mc-always-show.kpn-mc-center-safe-area .shaka-controls-container .shakaplayer--center-controls-element > button:not([disabled]),
-        html.${ROOT_CLASS}.kpn-mc-always-show.kpn-mc-center-safe-area .shaka-controls-container .shaka-play-button-container,
-        html.${ROOT_CLASS}.kpn-mc-always-show.kpn-mc-center-safe-area .shaka-controls-container .shaka-play-button {
+        html.${ROOT_CLASS}.kpn-mc-always-show .shaka-controls-container :is(
+            .shaka-bottom-controls,
+            .shaka-controls-button-panel,
+            .shaka--metadata-element,
+            .shaka-current-time,
+            [data-t="player-current-time-button"],
+            .shaka-seek-bar-container,
+            .shaka-seek-bar,
+            .shaka--overlay-controls,
+            .shaka--overlayitems-element,
+            .player-back-button
+        ),
+        html.${ROOT_CLASS}.kpn-mc-always-show.kpn-mc-center-safe-area .shaka-controls-container :is(
+            .shakaplayer--center-controls-element,
+            .shakaplayer--center-controls-element > button:not([disabled]),
+            .shaka-play-button-container,
+            .shaka-play-button
+        ) {
             opacity: 1 !important;
             visibility: visible !important;
         }
@@ -254,9 +220,7 @@
             visibility: visible !important;
         }
 
-        /* =========================================================================
-         * 4. Terugknop linksboven (verschoven via CONFIG.backButtonOffsetX/Y)
-         * ========================================================================= */
+        /* 4. Terugknop linksboven */
         ${SCOPE} .player-back-button {
             width: var(--kpn-mc-back-btn) !important;
             height: var(--kpn-mc-back-btn) !important;
@@ -271,7 +235,6 @@
             z-index: 30 !important;
         }
 
-        /* Gedeelde strakke centrering voor .ui-icon in terugknop en -30s/+30s */
         ${SCOPE} .player-back-button .ui-icon,
         ${SCOPE} .player-back-button .ui-icon::before,
         ${SAFE_SCOPE} .shakaplayer--center-controls-element .ui-icon,
@@ -305,9 +268,7 @@
             height: 100% !important;
         }
 
-        /* =========================================================================
-         * 5. Safe area LINKSONDER — Zenderlogo & titel op één regel met volume
-         * ========================================================================= */
+        /* 5. Linksonder — Zenderlogo, programmatitel en subtitel */
         ${SCOPE} .shaka--metadata-element {
             position: absolute !important;
             inset: auto auto calc(var(--kpn-mc-row-bottom) + (var(--kpn-mc-row-h) / 2)) var(--kpn-mc-pad-x) !important;
@@ -373,8 +334,7 @@
             padding: 0 !important;
         }
 
-        ${SCOPE} .player-metadata__title,
-        ${SCOPE} .player-metadata__subtitle {
+        ${SCOPE} :is(.player-metadata__title, .player-metadata__subtitle) {
             width: auto !important;
             max-width: 100% !important;
             margin: 0 !important;
@@ -401,11 +361,8 @@
             display: none !important;
         }
 
-        /* =========================================================================
-         * 6. "Live" / tijd-knop (player-current-time-button): rechts naast balk
-         * ========================================================================= */
-        ${SCOPE} .shaka-current-time,
-        ${SCOPE} [data-t="player-current-time-button"] {
+        /* 6. "Live" / tijd-knop rechts naast de voortgangsbalk */
+        ${SCOPE} :is(.shaka-current-time, [data-t="player-current-time-button"]) {
             position: absolute !important;
             inset: auto var(--kpn-mc-pad-x) calc(var(--kpn-mc-seek-bottom) + (var(--kpn-mc-seek-h) / 2)) auto !important;
             width: auto !important;
@@ -429,11 +386,7 @@
             z-index: 26 !important;
         }
 
-        /* =========================================================================
-         * 7. Controls-balk (1 regel):
-         *    Links: startover, mute, volume | Rechts: LIVE, captions, settings, PiP, fullscreen
-         *    Flex-spacer (::after, order: 50) houdt het ondertitel-middenvlak vrij
-         * ========================================================================= */
+        /* 7. Controls-balk: links startover/mute/volume, rechts LIVE..fullscreen */
         ${SCOPE} .shaka-controls-button-panel {
             position: absolute !important;
             inset: auto 0 var(--kpn-mc-row-bottom) 0 !important;
@@ -442,7 +395,6 @@
             min-height: var(--kpn-mc-row-h) !important;
             max-height: var(--kpn-mc-row-h) !important;
             margin: 0 !important;
-            /* Compenseer lege knopruimte rechts naast fullscreen-icoon zodat hij gelijk staat met "Live" */
             padding: 0 calc(var(--kpn-mc-pad-x) - var(--kpn-mc-right-icon-nudge)) 0 var(--kpn-mc-left-controls-offset) !important;
             display: flex !important;
             flex-direction: row !important;
@@ -454,7 +406,6 @@
             overflow: visible !important;
             transform: none !important;
             pointer-events: none !important;
-            /* Boven center-controls (24/25) zodat de settings-popup nooit achter pauze valt */
             z-index: 28 !important;
         }
 
@@ -513,7 +464,7 @@
             pointer-events: auto !important;
         }
 
-        /* LIVE-indicator: puur niet-interactieve tekst (geen klikbare knop) */
+        /* LIVE-indicator: puur niet-interactieve tekst */
         ${SCOPE} .shaka-controls-button-panel .liveindicator-button {
             order: 60 !important;
             flex: 0 0 auto !important;
@@ -529,9 +480,7 @@
             user-select: none !important;
         }
 
-        ${SCOPE} .shaka-controls-button-panel .liveindicator-button button,
-        ${SCOPE} .shaka-controls-button-panel .liveindicator-button button:hover,
-        ${SCOPE} .shaka-controls-button-panel .liveindicator-button button:focus {
+        ${SCOPE} .shaka-controls-button-panel .liveindicator-button :is(button, button:hover, button:focus) {
             display: inline-flex !important;
             align-items: center !important;
             justify-content: center !important;
@@ -555,15 +504,16 @@
             pointer-events: none !important;
         }
 
-        /* Gedeelde maatvoering voor alle knoppen in het button-panel */
-        ${SCOPE} .shaka-controls-button-panel .startover,
-        ${SCOPE} .shaka-controls-button-panel .shaka-mute-button,
-        ${SCOPE} .shaka-controls-button-panel .captions,
-        ${SCOPE} .shaka-controls-button-panel .settings-button,
-        ${SCOPE} .shaka-controls-button-panel .shaka-pip-button,
-        ${SCOPE} .shaka-controls-button-panel .shaka-cast-button,
-        ${SCOPE} .shaka-controls-button-panel .shaka-remote-button,
-        ${SCOPE} .shaka-controls-button-panel .shaka-fullscreen-button {
+        ${SCOPE} .shaka-controls-button-panel :is(
+            .startover,
+            .shaka-mute-button,
+            .captions,
+            .settings-button,
+            .shaka-pip-button,
+            .shaka-cast-button,
+            .shaka-remote-button,
+            .shaka-fullscreen-button
+        ) {
             flex: 0 0 var(--kpn-mc-btn) !important;
             width: var(--kpn-mc-btn) !important;
             min-width: var(--kpn-mc-btn) !important;
@@ -578,21 +528,25 @@
             pointer-events: auto !important;
         }
 
-        /* Voorkom ligatuur-overflow bij traag ladend iconfont (niet op .settings-button i.v.m. popup) */
-        ${SCOPE} .shaka-controls-button-panel .startover,
-        ${SCOPE} .shaka-controls-button-panel .shaka-mute-button,
-        ${SCOPE} .shaka-controls-button-panel .captions,
-        ${SCOPE} .shaka-controls-button-panel .shaka-pip-button,
-        ${SCOPE} .shaka-controls-button-panel .shaka-cast-button,
-        ${SCOPE} .shaka-controls-button-panel .shaka-remote-button,
-        ${SCOPE} .shaka-controls-button-panel .shaka-fullscreen-button {
+        /* Voorkom ligatuur-overflow bij traag iconfont (niet op .settings-button i.v.m. popup) */
+        ${SCOPE} .shaka-controls-button-panel :is(
+            .startover,
+            .shaka-mute-button,
+            .captions,
+            .shaka-pip-button,
+            .shaka-cast-button,
+            .shaka-remote-button,
+            .shaka-fullscreen-button
+        ) {
             overflow: hidden !important;
             white-space: nowrap !important;
         }
 
-        ${SCOPE} .shaka-controls-button-panel .startover > button,
-        ${SCOPE} .shaka-controls-button-panel .captions > button,
-        ${SCOPE} .shaka-controls-button-panel .settings-button > .menu-popup__button {
+        ${SCOPE} .shaka-controls-button-panel :is(
+            .startover > button,
+            .captions > button,
+            .settings-button > .menu-popup__button
+        ) {
             width: 100% !important;
             height: 100% !important;
             min-width: 0 !important;
@@ -605,10 +559,8 @@
             box-sizing: border-box !important;
         }
 
-        ${SCOPE} .shaka-controls-button-panel .ui-icon,
         ${SCOPE} .shaka-controls-button-panel .ui-icon::before,
-        ${SCOPE} .shaka-controls-button-panel .material-icons-round,
-        ${SCOPE} .shaka-controls-button-panel .shaka-mute-button {
+        ${SCOPE} .shaka-controls-button-panel :is(.ui-icon, .material-icons-round, .shaka-mute-button) {
             font-size: var(--kpn-mc-icon) !important;
             line-height: 1 !important;
             background-size: contain !important;
@@ -623,14 +575,11 @@
             height: var(--kpn-mc-icon) !important;
         }
 
-        ${SCOPE} .settings-button [class*="popup"],
-        ${SCOPE} .settings-button [class*="menu"] {
+        ${SCOPE} .settings-button :is([class*="popup"], [class*="menu"]) {
             overflow: visible !important;
         }
 
-        /* =========================================================================
-         * 8. Voortgangsbalk: ingezet onder de controls, ruimte rechts voor Live/tijd
-         * ========================================================================= */
+        /* 8. Voortgangsbalk, programma-streepjes en verticaal afspeelstreepje */
         ${SCOPE} .shaka-seek-bar-container {
             position: absolute !important;
             inset: auto calc(var(--kpn-mc-pad-x) + var(--kpn-mc-seek-right-reserve)) var(--kpn-mc-seek-bottom) var(--kpn-mc-pad-x) !important;
@@ -643,7 +592,6 @@
             overflow: visible !important;
             transform: none !important;
             pointer-events: auto !important;
-            /* Onder button-panel (28) en center-controls (24/25) zodat de hover-zone geen knopklikken onderschept */
             z-index: 22 !important;
             transition: height 0.14s ease !important;
         }
@@ -660,7 +608,6 @@
             height: var(--kpn-mc-seek-h-hover) !important;
         }
 
-        /* Programma start/eind-streepjes en ad-markers: altijd over de volledige hoogte van de balk */
         ${SCOPE} .shaka-ad-markers {
             position: absolute !important;
             inset: 0 !important;
@@ -696,7 +643,6 @@
             max-height: none !important;
         }
 
-        /* Afspeelpositie-indicator op de voortgangsbalk: strak verticaal streepje i.p.v. bolletje */
         ${SCOPE} .shaka-seek-bar {
             position: absolute !important;
             inset: 0 !important;
@@ -718,6 +664,7 @@
             outline: none !important;
         }
 
+        /* Let op: ::-webkit-* en ::-moz-* nooit samenvoegen in één selector-lijst (browsers negeren onbekende vendor-pseudo's) */
         ${SCOPE} .shaka-seek-bar::-webkit-slider-runnable-track {
             -webkit-appearance: none !important;
             appearance: none !important;
@@ -796,11 +743,7 @@
             z-index: 21 !important;
         }
 
-        /* =========================================================================
-         * 9. Center controls (-30s, play/pause, +30s)
-         * ========================================================================= */
-
-        /* --- Modus A: 'safe-area' (standaard) — rechtsonder links van LIVE..fullscreen --- */
+        /* 9. Center controls (|<, -30s, play/pause, +30s, >|) */
         ${SAFE_SCOPE} .shakaplayer--center-controls-element {
             position: absolute !important;
             inset: auto var(--kpn-mc-center-right) var(--kpn-mc-row-bottom) auto !important;
@@ -812,7 +755,7 @@
             flex-direction: row !important;
             align-items: center !important;
             justify-content: flex-end !important;
-            gap: var(--kpn-mc-center-gap) !important;
+            gap: var(--kpn-mc-gap) !important;
             transform: none !important;
             pointer-events: none !important;
             z-index: 24 !important;
@@ -829,11 +772,13 @@
             pointer-events: none !important;
         }
 
-        ${SAFE_SCOPE} .shakaplayer--center-controls-element > button,
-        ${SAFE_SCOPE} .shakaplayer--center-controls-element > button:hover,
-        ${SAFE_SCOPE} .shakaplayer--center-controls-element > button:focus,
-        ${SAFE_SCOPE} .shakaplayer--center-controls-element > button:active,
-        ${SAFE_SCOPE} .shakaplayer--center-controls-element > button[disabled] {
+        ${SAFE_SCOPE} .shakaplayer--center-controls-element > :is(
+            button,
+            button:hover,
+            button:focus,
+            button:active,
+            button[disabled]
+        ) {
             flex: 0 0 var(--kpn-mc-btn) !important;
             width: var(--kpn-mc-btn) !important;
             height: var(--kpn-mc-btn) !important;
@@ -868,7 +813,6 @@
             cursor: default !important;
         }
 
-        /* Play/Pause valt exact over #play-button-placeholder (ook bij 5 knoppen op terugkijken/opnames) */
         ${SAFE_SCOPE} .shaka-play-button-container {
             position: absolute !important;
             inset: auto var(--kpn-mc-play-right) var(--kpn-mc-row-bottom) auto !important;
@@ -887,13 +831,14 @@
             z-index: 25 !important;
         }
 
-        /* Alleen background-color wissen (niet background shorthand of ::before) zodat het
-           eigen play/pause-icoon intact blijft; translate/scale compenseren KPN's baseline-offset */
-        ${SAFE_SCOPE} .shaka-play-button,
-        ${SAFE_SCOPE} .shaka-play-button:hover,
-        ${SAFE_SCOPE} .shaka-play-button:focus,
-        ${SAFE_SCOPE} .shaka-play-button:active,
-        ${SAFE_SCOPE} .shaka-play-button[disabled] {
+        /* Alleen background-color wissen (niet background shorthand of ::before) zodat het play/pause-icoon intact blijft */
+        ${SAFE_SCOPE} :is(
+            .shaka-play-button,
+            .shaka-play-button:hover,
+            .shaka-play-button:focus,
+            .shaka-play-button:active,
+            .shaka-play-button[disabled]
+        ) {
             width: var(--kpn-mc-btn) !important;
             height: var(--kpn-mc-btn) !important;
             min-width: var(--kpn-mc-btn) !important;
@@ -918,42 +863,52 @@
             box-sizing: border-box !important;
         }
 
-        /* --- Modus B: 'hover' — in het midden zonder waas, verborgen tot hover/pauze --- */
-        html.${ROOT_CLASS}.kpn-mc-center-hover .shaka-controls-container .shaka-play-button-container {
+        /* Modus B: 'hover' — in het midden zonder waas, verborgen tot hover/pauze */
+        html.${ROOT_CLASS}.kpn-mc-center-hover .shaka-controls-container :is(
+            .shaka-play-button-container,
+            .shakaplayer--center-controls-element
+        ) {
             pointer-events: none !important;
         }
 
-        html.${ROOT_CLASS}.kpn-mc-center-hover .shaka-controls-container .shakaplayer--center-controls-element > button,
-        html.${ROOT_CLASS}.kpn-mc-center-hover .shaka-controls-container .shaka-play-button {
+        html.${ROOT_CLASS}.kpn-mc-center-hover .shaka-controls-container :is(
+            .shakaplayer--center-controls-element > button,
+            .shaka-play-button
+        ) {
             pointer-events: auto !important;
         }
 
-        html.${ROOT_CLASS}.kpn-mc-center-hover .shaka-controls-container .shakaplayer--center-controls-element,
-        html.${ROOT_CLASS}.kpn-mc-center-hover .shaka-controls-container .shaka-play-button {
+        html.${ROOT_CLASS}.kpn-mc-center-hover .shaka-controls-container :is(
+            .shakaplayer--center-controls-element,
+            .shaka-play-button
+        ) {
             opacity: 0 !important;
             transition: opacity 0.16s ease !important;
         }
 
-        html.${ROOT_CLASS}.kpn-mc-center-hover .shaka-controls-container .shakaplayer--center-controls-element:hover,
-        html.${ROOT_CLASS}.kpn-mc-center-hover .shaka-controls-container .shaka-play-button:hover,
-        html.${ROOT_CLASS}.kpn-mc-center-hover .shaka-controls-container:has(.shakaplayer--center-controls-element:hover) .shaka-play-button,
-        html.${ROOT_CLASS}.kpn-mc-center-hover .shaka-controls-container:has(.shaka-play-button:hover) .shakaplayer--center-controls-element,
-        html.${ROOT_CLASS}.kpn-mc-center-hover .shaka-controls-container:has(.shaka-play-button[icon="play"]) .shakaplayer--center-controls-element,
-        html.${ROOT_CLASS}.kpn-mc-center-hover .shaka-controls-container:has(.shaka-play-button[icon="play"]) .shaka-play-button {
+        html.${ROOT_CLASS}.kpn-mc-center-hover .shaka-controls-container :is(
+            .shakaplayer--center-controls-element:hover,
+            .shaka-play-button:hover
+        ),
+        html.${ROOT_CLASS}.kpn-mc-center-hover .shaka-controls-container:has(
+            .shakaplayer--center-controls-element:hover,
+            .shaka-play-button:hover,
+            .shaka-play-button[icon="play"]
+        ) :is(.shakaplayer--center-controls-element, .shaka-play-button) {
             opacity: 1 !important;
         }
 
-        /* --- Modus C: 'hidden' — volledig verborgen --- */
-        html.${ROOT_CLASS}.kpn-mc-center-hidden .shaka-controls-container .shakaplayer--center-controls-element,
-        html.${ROOT_CLASS}.kpn-mc-center-hidden .shaka-controls-container .shaka-play-button-container {
+        /* Modus C: 'hidden' — volledig verborgen */
+        html.${ROOT_CLASS}.kpn-mc-center-hidden .shaka-controls-container :is(
+            .shakaplayer--center-controls-element,
+            .shaka-play-button-container
+        ) {
             display: none !important;
             opacity: 0 !important;
             pointer-events: none !important;
         }
 
-        /* =========================================================================
-         * 10. Optionele debug-hulplijnen voor beide safe areas (CONFIG.debugSafeAreas)
-         * ========================================================================= */
+        /* 10. Optionele debug-hulplijnen (CONFIG.debugSafeAreas) */
         html.${ROOT_CLASS}.kpn-mc-debug .shaka-controls-container::before,
         html.${ROOT_CLASS}.kpn-mc-debug .shaka-controls-container::after {
             content: "" !important;
@@ -1007,7 +962,6 @@
             style.textContent = CSS;
             (document.head || document.documentElement).appendChild(style);
         } else if (document.head && style.parentNode !== document.head) {
-            // Verplaats van <html> naar einde van <head> zodra <head> klaar is
             document.head.appendChild(style);
         }
     }
@@ -1027,37 +981,40 @@
         '[role="menuitem"]',
         '[role="dialog"]',
         '[role="slider"]',
-        '.shaka-controls-button-panel',
         '.shaka-seek-bar-container',
-        '.shaka-current-time',
-        '.player-back-button',
-        '.shakaplayer--center-controls-element',
-        '.shaka-play-button-container',
+        '.shaka-volume-bar-container',
         '.settings-button',
-        '.menu-popup',
         '[class*="popup"]',
         '[class*="modal"]',
         '[class*="dropdown"]',
     ].join(', ');
 
+    const RIGHT_ITEM_SELECTORS = [
+        '.shaka-controls-button-panel .liveindicator-button',
+        '.shaka-controls-button-panel .captions',
+        '.shaka-controls-button-panel .settings-button',
+        '.shaka-controls-button-panel .shaka-pip-button',
+        '.shaka-controls-button-panel .shaka-cast-button',
+        '.shaka-controls-button-panel .shaka-remote-button',
+        '.shaka-controls-button-panel .shaka-fullscreen-button',
+    ];
+
+    const LEFT_ITEM_SELECTORS = [
+        '.shaka-controls-button-panel .startover',
+        '.shaka-controls-button-panel .shaka-mute-button',
+        '.shaka-controls-button-panel .shaka-volume-bar-container',
+    ];
+
     const state = {
         container: null,
         dblClickTarget: null,
-        panel: null,
-        meta: null,
-        timeBtn: null,
-        tooltip: null,
-        centerControls: null,
         resizeObserver: null,
-        panelObserver: null,
-        metaObserver: null,
-        timeBtnObserver: null,
-        tooltipObserver: null,
-        centerObserver: null,
+        slots: new Map(),
         rafId: 0,
         tooltipRafId: 0,
         domSyncRafId: 0,
-        updatingTooltip: false,
+        lastTooltipStyle: null,
+        lastTooltipClass: null,
     };
 
     function isPresentInLayout(el) {
@@ -1070,6 +1027,23 @@
         if (el.style.getPropertyValue(name) !== value) {
             el.style.setProperty(name, value);
         }
+    }
+
+    function measureHorizontalSpan(container, selectors) {
+        let minL = Infinity;
+        let maxR = -Infinity;
+        let count = 0;
+
+        for (const sel of selectors) {
+            const el = container.querySelector(sel);
+            if (!isPresentInLayout(el)) continue;
+            const r = el.getBoundingClientRect();
+            if (r.left < minL) minL = r.left;
+            if (r.right > maxR) maxR = r.right;
+            count++;
+        }
+
+        return { count, width: count > 0 ? Math.max(0, maxR - minL) : 0 };
     }
 
     function findActiveContainer() {
@@ -1090,8 +1064,8 @@
         if (isPresentInLayout(seekBar)) {
             return Math.max(0, seekBar.getBoundingClientRect().left - containerRect.left);
         }
-        const base = Math.max(12, Math.min(containerRect.width * 0.009, 22));
-        return base + SIDE_EXTRA;
+        const viewportW = window.innerWidth || containerRect.width;
+        return Math.max(12, Math.min(viewportW * 0.009, 22)) + SIDE_EXTRA;
     }
 
     function syncLiveIndicator(container) {
@@ -1118,52 +1092,27 @@
         const rawGap = panelStyle ? parseFloat(panelStyle.columnGap || panelStyle.gap) : NaN;
         const panelGap = Number.isFinite(rawGap) ? rawGap : 4;
 
-        // --- Voortgangsbalk: reserveer ruimte rechts voor Live/tijd-knop ---
+        // Voortgangsbalk: reserveer ruimte rechts voor Live/tijd-knop
         const timeBtn = container.querySelector('[data-t="player-current-time-button"], .shaka-current-time');
-        if (isPresentInLayout(timeBtn)) {
-            const reserve = Math.ceil(timeBtn.getBoundingClientRect().width + 12);
-            setCssVar(container, VAR_SEEK_RESERVE, `${reserve}px`);
-        } else {
-            setCssVar(container, VAR_SEEK_RESERVE, '0px');
-        }
+        const reserve = isPresentInLayout(timeBtn)
+            ? `${Math.ceil(timeBtn.getBoundingClientRect().width + 12)}px`
+            : '0px';
+        setCssVar(container, VAR_SEEK_RESERVE, reserve);
 
-        // --- Rechter controls eerst meten zodat lange titels links vrij kunnen meegroeien zonder overlap ---
-        const rightItems = [
-            container.querySelector('.shaka-controls-button-panel .liveindicator-button'),
-            container.querySelector('.shaka-controls-button-panel .captions'),
-            container.querySelector('.shaka-controls-button-panel .settings-button'),
-            container.querySelector('.shaka-controls-button-panel .shaka-pip-button'),
-            container.querySelector('.shaka-controls-button-panel .shaka-cast-button'),
-            container.querySelector('.shaka-controls-button-panel .shaka-remote-button'),
-            container.querySelector('.shaka-controls-button-panel .shaka-fullscreen-button'),
-        ].filter(isPresentInLayout);
-
-        let rightClusterW = 0;
-        if (rightItems.length > 0) {
-            let minL = Infinity;
-            let maxR = -Infinity;
-            for (const el of rightItems) {
-                const r = el.getBoundingClientRect();
-                if (r.left < minL) minL = r.left;
-                if (r.right > maxR) maxR = r.right;
-            }
-            rightClusterW = Math.max(0, maxR - minL);
-        }
-
-        let totalRightW = rightItems.length > 0 ? panelPadRight + rightClusterW : padX;
+        // Rechter controls eerst meten zodat lange titels links vrij kunnen meegroeien zonder overlap
+        const rightGroup = measureHorizontalSpan(container, RIGHT_ITEM_SELECTORS);
+        let totalRightW = rightGroup.count > 0 ? panelPadRight + rightGroup.width : padX;
 
         if (CENTER_MODE === 'safe-area') {
-            const rightOffset = rightItems.length > 0
-                ? Math.round(panelPadRight + rightClusterW + panelGap)
+            const rightOffset = rightGroup.count > 0
+                ? Math.round(panelPadRight + rightGroup.width + panelGap)
                 : Math.round(padX);
             setCssVar(container, VAR_CENTER_RIGHT, `${rightOffset}px`);
 
             const centerControls = container.querySelector('.shakaplayer--center-controls-element');
-            if (isPresentInLayout(centerControls)) {
-                totalRightW = rightOffset + centerControls.getBoundingClientRect().width;
-            } else {
-                totalRightW = rightOffset;
-            }
+            totalRightW = isPresentInLayout(centerControls)
+                ? rightOffset + centerControls.getBoundingClientRect().width
+                : rightOffset;
 
             // Lijn play/pause exact uit op #play-button-placeholder (3 knoppen live, 5 knoppen terugkijken/opname)
             const placeholder = container.querySelector('#play-button-placeholder');
@@ -1175,31 +1124,13 @@
             }
         }
 
-        // --- Linker controls: schuiven mee met de volledige lengte van de programmatitel ---
-        const leftItems = [
-            container.querySelector('.shaka-controls-button-panel .startover'),
-            container.querySelector('.shaka-controls-button-panel .shaka-mute-button'),
-            container.querySelector('.shaka-controls-button-panel .shaka-volume-bar-container'),
-        ].filter(isPresentInLayout);
-
-        let leftClusterW = 0;
-        if (leftItems.length > 0) {
-            let minL = Infinity;
-            let maxR = -Infinity;
-            for (const el of leftItems) {
-                const r = el.getBoundingClientRect();
-                if (r.left < minL) minL = r.left;
-                if (r.right > maxR) maxR = r.right;
-            }
-            leftClusterW = Math.max(0, maxR - minL);
-        }
-
+        // Linker controls: schuiven mee met de volledige lengte van de programmatitel
+        const leftGroup = measureHorizontalSpan(container, LEFT_ITEM_SELECTORS);
         if (isPresentInLayout(meta)) {
-            const gapAfterMeta = leftClusterW > 0 ? 14 : 0;
-            const minGapToRight = 24;
+            const gapAfterMeta = leftGroup.count > 0 ? 14 : 0;
             const maxMetaW = Math.max(
                 140,
-                Math.floor(containerRect.width - totalRightW - padX - leftClusterW - gapAfterMeta - minGapToRight)
+                Math.floor(containerRect.width - totalRightW - padX - leftGroup.width - gapAfterMeta - 24)
             );
             setCssVar(container, VAR_META_MAX_W, `${maxMetaW}px`);
 
@@ -1210,16 +1141,20 @@
         }
     }
 
+    function recordTooltipState(tooltip) {
+        state.lastTooltipStyle = tooltip.getAttribute('style');
+        state.lastTooltipClass = tooltip.getAttribute('class');
+    }
+
     function clampSeekTooltip(container) {
         const tooltip = container.querySelector('.shaka-seek-bar--tooltip');
         if (!tooltip) return;
 
         if (tooltip.classList.contains('shaka-hidden')) {
             if (tooltip.dataset.kpnMcShift) {
-                state.updatingTooltip = true;
                 delete tooltip.dataset.kpnMcShift;
                 tooltip.style.translate = '';
-                state.updatingTooltip = false;
+                recordTooltipState(tooltip);
             }
             return;
         }
@@ -1241,20 +1176,23 @@
         }
 
         if (shift !== lastShift) {
-            state.updatingTooltip = true;
             tooltip.dataset.kpnMcShift = String(shift);
             tooltip.style.translate = shift ? `${shift}px 0` : '';
-            state.updatingTooltip = false;
+            recordTooltipState(tooltip);
         }
+    }
+
+    function getConnectedContainer() {
+        return state.container && state.container.isConnected
+            ? state.container
+            : findActiveContainer();
     }
 
     function scheduleMeasure() {
         if (state.rafId) return;
         state.rafId = window.requestAnimationFrame(() => {
             state.rafId = 0;
-            const container = state.container && state.container.isConnected
-                ? state.container
-                : findActiveContainer();
+            const container = getConnectedContainer();
             if (!container) return;
             updateLayout(container);
             clampSeekTooltip(container);
@@ -1262,21 +1200,18 @@
     }
 
     function scheduleTooltipClamp() {
-        if (state.updatingTooltip || state.tooltipRafId) return;
+        if (state.tooltipRafId) return;
         state.tooltipRafId = window.requestAnimationFrame(() => {
             state.tooltipRafId = 0;
-            const container = state.container && state.container.isConnected
-                ? state.container
-                : findActiveContainer();
+            const container = getConnectedContainer();
             if (!container) return;
             clampSeekTooltip(container);
         });
     }
 
-    function handleMetaLoad() {
-        scheduleMeasure();
-    }
-
+    // =========================================================================
+    // Dubbelklik op video om fullscreen te schakelen
+    // =========================================================================
     function findVideoContainer(container) {
         const shakaRoot = container.closest('.shaka-video-container');
         if (shakaRoot) return shakaRoot;
@@ -1321,14 +1256,48 @@
             : (event.target && event.target.parentElement);
         if (targetEl && targetEl.closest(INTERACTIVE_SELECTOR)) return;
 
-        const container = state.container && state.container.isConnected
-            ? state.container
-            : findActiveContainer();
+        const container = getConnectedContainer();
         if (!container) return;
 
         const videoContainer = state.dblClickTarget || findVideoContainer(container);
         event.preventDefault();
         toggleFullscreen(container, videoContainer);
+    }
+
+    // =========================================================================
+    // Observer-beheer & cleanup
+    // =========================================================================
+    function unbindSlot(key) {
+        const slot = state.slots.get(key);
+        if (!slot) return;
+        if (slot.observer) slot.observer.disconnect();
+        if (slot.captureLoad && slot.el) {
+            slot.el.removeEventListener('load', scheduleMeasure, true);
+        }
+        if (slot.resize && slot.el && state.resizeObserver) {
+            state.resizeObserver.unobserve(slot.el);
+        }
+        state.slots.delete(key);
+    }
+
+    function bindSlot(key, nextEl, { resize = false, captureLoad = false, observeOptions = null, onMutate = scheduleMeasure } = {}) {
+        const prev = state.slots.get(key);
+        if (prev && prev.el === nextEl) return false;
+
+        unbindSlot(key);
+        if (!nextEl) return Boolean(prev);
+
+        if (resize && state.resizeObserver) state.resizeObserver.observe(nextEl);
+        if (captureLoad) nextEl.addEventListener('load', scheduleMeasure, true);
+
+        let observer = null;
+        if (observeOptions) {
+            observer = new MutationObserver(onMutate);
+            observer.observe(nextEl, observeOptions);
+        }
+
+        state.slots.set(key, { el: nextEl, observer, resize, captureLoad });
+        return true;
     }
 
     function disconnectObservers() {
@@ -1348,39 +1317,47 @@
             state.dblClickTarget.removeEventListener('dblclick', handleVideoDblClick);
             state.dblClickTarget = null;
         }
+        for (const key of Array.from(state.slots.keys())) {
+            unbindSlot(key);
+        }
         if (state.resizeObserver) {
             state.resizeObserver.disconnect();
             state.resizeObserver = null;
         }
-        if (state.panelObserver) {
-            state.panelObserver.disconnect();
-            state.panelObserver = null;
-        }
-        if (state.metaObserver) {
-            state.metaObserver.disconnect();
-            state.metaObserver = null;
-        }
-        if (state.meta) {
-            state.meta.removeEventListener('load', handleMetaLoad, true);
-        }
-        if (state.timeBtnObserver) {
-            state.timeBtnObserver.disconnect();
-            state.timeBtnObserver = null;
-        }
-        if (state.tooltipObserver) {
-            state.tooltipObserver.disconnect();
-            state.tooltipObserver = null;
-        }
-        if (state.centerObserver) {
-            state.centerObserver.disconnect();
-            state.centerObserver = null;
-        }
         state.container = null;
-        state.panel = null;
-        state.meta = null;
-        state.timeBtn = null;
-        state.tooltip = null;
-        state.centerControls = null;
+        state.lastTooltipStyle = null;
+        state.lastTooltipClass = null;
+    }
+
+    function handlePanelMutations(mutations) {
+        for (const m of mutations) {
+            if (
+                m.type === 'attributes' &&
+                m.attributeName === 'style' &&
+                m.target instanceof Element &&
+                m.target.closest('.shaka-volume-bar-container')
+            ) {
+                continue;
+            }
+            scheduleMeasure();
+            return;
+        }
+    }
+
+    function handleTooltipMutations(mutations) {
+        const slot = state.slots.get('tooltip');
+        const tooltip = slot && slot.el;
+        if (tooltip) {
+            const onlyAttr = mutations.every((m) => m.type === 'attributes');
+            if (
+                onlyAttr &&
+                tooltip.getAttribute('style') === state.lastTooltipStyle &&
+                tooltip.getAttribute('class') === state.lastTooltipClass
+            ) {
+                return;
+            }
+        }
+        scheduleTooltipClamp();
     }
 
     function syncObservers(container) {
@@ -1401,9 +1378,7 @@
             changed = true;
         }
 
-        const dblClickTarget = CONFIG.doubleClickFullscreen
-            ? findVideoContainer(container)
-            : null;
+        const dblClickTarget = CONFIG.doubleClickFullscreen ? findVideoContainer(container) : null;
         if (dblClickTarget !== state.dblClickTarget) {
             if (state.dblClickTarget) {
                 state.dblClickTarget.removeEventListener('dblclick', handleVideoDblClick);
@@ -1414,141 +1389,52 @@
             }
         }
 
-        const panel = container.querySelector('.shaka-controls-button-panel');
-        if (panel !== state.panel) {
-            if (state.panel && state.resizeObserver) state.resizeObserver.unobserve(state.panel);
-            if (state.panelObserver) {
-                state.panelObserver.disconnect();
-                state.panelObserver = null;
-            }
-            state.panel = panel;
-            if (panel) {
-                if (state.resizeObserver) state.resizeObserver.observe(panel);
-                state.panelObserver = new MutationObserver((mutations) => {
-                    for (const m of mutations) {
-                        if (
-                            m.type === 'attributes' &&
-                            m.attributeName === 'style' &&
-                            m.target instanceof Element &&
-                            m.target.closest('.shaka-volume-bar-container')
-                        ) {
-                            continue;
-                        }
-                        scheduleMeasure();
-                        return;
-                    }
-                });
-                state.panelObserver.observe(panel, {
-                    childList: true,
-                    subtree: true,
-                    attributes: true,
-                    attributeFilter: ['class', 'hidden', 'style'],
-                });
-            }
-            changed = true;
-        }
+        changed = bindSlot('panel', container.querySelector('.shaka-controls-button-panel'), {
+            resize: true,
+            onMutate: handlePanelMutations,
+            observeOptions: { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'hidden', 'style'] },
+        }) || changed;
 
-        const meta = container.querySelector('.shaka--metadata-element');
-        if (meta !== state.meta) {
-            if (state.meta) {
-                state.meta.removeEventListener('load', handleMetaLoad, true);
-                if (state.resizeObserver) state.resizeObserver.unobserve(state.meta);
-            }
-            if (state.metaObserver) {
-                state.metaObserver.disconnect();
-                state.metaObserver = null;
-            }
-            state.meta = meta;
-            if (meta) {
-                meta.addEventListener('load', handleMetaLoad, true);
-                state.metaObserver = new MutationObserver(scheduleMeasure);
-                state.metaObserver.observe(meta, {
-                    childList: true,
-                    subtree: true,
-                    characterData: true,
-                    attributes: true,
-                    attributeFilter: ['src'],
-                });
-                if (state.resizeObserver) state.resizeObserver.observe(meta);
-            }
-            changed = true;
-        }
+        changed = bindSlot('meta', container.querySelector('.shaka--metadata-element'), {
+            resize: true,
+            captureLoad: true,
+            observeOptions: { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['src'] },
+        }) || changed;
 
-        const timeBtn = container.querySelector('[data-t="player-current-time-button"], .shaka-current-time');
-        if (timeBtn !== state.timeBtn) {
-            if (state.timeBtn && state.resizeObserver) state.resizeObserver.unobserve(state.timeBtn);
-            if (state.timeBtnObserver) {
-                state.timeBtnObserver.disconnect();
-                state.timeBtnObserver = null;
-            }
-            state.timeBtn = timeBtn;
-            if (timeBtn) {
-                state.timeBtnObserver = new MutationObserver(scheduleMeasure);
-                state.timeBtnObserver.observe(timeBtn, {
-                    childList: true,
-                    subtree: true,
-                    characterData: true,
-                });
-                if (state.resizeObserver) state.resizeObserver.observe(timeBtn);
-            }
-            changed = true;
-        }
+        changed = bindSlot('timeBtn', container.querySelector('[data-t="player-current-time-button"], .shaka-current-time'), {
+            resize: true,
+            observeOptions: { childList: true, subtree: true, characterData: true },
+        }) || changed;
 
-        const tooltip = container.querySelector('.shaka-seek-bar--tooltip');
-        if (tooltip !== state.tooltip) {
-            if (state.tooltipObserver) {
-                state.tooltipObserver.disconnect();
-                state.tooltipObserver = null;
-            }
-            state.tooltip = tooltip;
-            if (tooltip) {
-                state.tooltipObserver = new MutationObserver(scheduleTooltipClamp);
-                state.tooltipObserver.observe(tooltip, {
-                    attributes: true,
-                    attributeFilter: ['class', 'style'],
-                    childList: true,
-                    subtree: true,
-                    characterData: true,
-                });
-            }
-            changed = true;
-        }
+        changed = bindSlot('tooltip', container.querySelector('.shaka-seek-bar--tooltip'), {
+            onMutate: handleTooltipMutations,
+            observeOptions: { attributes: true, attributeFilter: ['class', 'style'], childList: true, subtree: true, characterData: true },
+        }) || changed;
 
-        const centerControls = container.querySelector('.shakaplayer--center-controls-element');
-        if (centerControls !== state.centerControls) {
-            if (state.centerControls && state.resizeObserver) {
-                state.resizeObserver.unobserve(state.centerControls);
-            }
-            if (state.centerObserver) {
-                state.centerObserver.disconnect();
-                state.centerObserver = null;
-            }
-            state.centerControls = centerControls;
-            if (centerControls) {
-                if (state.resizeObserver) state.resizeObserver.observe(centerControls);
-                state.centerObserver = new MutationObserver(scheduleMeasure);
-                state.centerObserver.observe(centerControls, {
-                    childList: true,
-                    subtree: true,
-                    attributes: true,
-                    attributeFilter: ['class', 'hidden', 'style'],
-                });
-            }
-            changed = true;
-        }
+        changed = bindSlot('center', container.querySelector('.shakaplayer--center-controls-element'), {
+            resize: true,
+            observeOptions: { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'hidden', 'style'] },
+        }) || changed;
 
         if (changed) {
-            // Direct eerste meting (geen 1-frame sprong bij mount) + rAF-pass zodra layout/fonts stabiel zijn
             updateLayout(container);
             clampSeekTooltip(container);
             scheduleMeasure();
         }
     }
 
+    function scheduleDomSync() {
+        if (state.domSyncRafId) return;
+        state.domSyncRafId = window.requestAnimationFrame(() => {
+            state.domSyncRafId = 0;
+            syncObservers(findActiveContainer());
+        });
+    }
+
     function init() {
         ensureStyles();
 
-        const domObserver = new MutationObserver(() => {
+        const domObserver = new MutationObserver((mutations) => {
             const style = document.getElementById(STYLE_ID);
             if (
                 !style ||
@@ -1558,18 +1444,25 @@
                 ensureStyles();
             }
 
-            // Reageer direct bij mount/unmount van de speler; coalesce overige DOM-wijzigingen (bv. ondertiteling)
-            if (!state.container || !state.container.isConnected) {
-                syncObservers(findActiveContainer());
+            if (state.container && !state.container.isConnected) {
+                disconnectObservers();
+                scheduleDomSync();
                 return;
             }
 
-            if (!state.domSyncRafId) {
-                state.domSyncRafId = window.requestAnimationFrame(() => {
-                    state.domSyncRafId = 0;
-                    syncObservers(findActiveContainer());
+            if (!state.container) {
+                // Buiten de videospeler (bv. tv-gids): alleen scannen als er nieuwe elementen zijn toegevoegd
+                const hasAddedElement = mutations.some((m) => {
+                    for (let i = 0; i < m.addedNodes.length; i++) {
+                        if (m.addedNodes[i].nodeType === 1) return true;
+                    }
+                    return false;
                 });
+                if (hasAddedElement) scheduleDomSync();
+                return;
             }
+
+            scheduleDomSync();
         });
 
         domObserver.observe(document.documentElement, {
@@ -1588,7 +1481,6 @@
         syncObservers(findActiveContainer());
     }
 
-    // CSS direct injecteren bij document-start (voorkomt korte flash van oude overlay)
     ensureStyles();
 
     if (document.readyState === 'loading') {
